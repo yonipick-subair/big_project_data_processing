@@ -1,0 +1,22 @@
+# Data stays local, never in Git (175 MB)
+data/
+*.edf
+*.zip
+
+# Outputs you can regenerate
+explore_output/
+*.png
+!docs/**/*.png
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
