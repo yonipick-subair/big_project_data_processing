@@ -23,6 +23,7 @@ WELCH_FMAX_HZ = 40.0
 BETA_MAX_HZ = 30.0                              # top of the beta band, with or without IAF
 FIXED_BANDS_HZ = {"theta": (4.0, 8.0), "alpha": (8.0, 13.0), "beta": (13.0, BETA_MAX_HZ)}
 ENGAGEMENT_CHANNELS = ["Cz", "Pz", "P3", "P4"]  # Pope et al. 1995 (decision 12); None = all channels
+FM_THETA_CHANNEL = "Fz"                         # FCz is not in the 19-channel montage
 
 
 # ---------------------------------------------------------------------------
@@ -118,11 +119,14 @@ def mean_band_powers(psd, freqs, ch_names, bands, channels=None):
 def compute_features(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
     """Markers of one recording (one condition of one subject), one number each.
 
-    Returns dict(beta_alpha, engagement, iaf).
+    Returns dict(beta_alpha, engagement, fm_theta, iaf).
       beta_alpha = beta / alpha, mean power over all epochs and all channels.
       engagement = beta / (alpha + theta) (Pope et al. 1995), over engagement_channels.
+      fm_theta   = ln(mean theta power at Fz, in V^2), absolute power (Doppelmayr et al. 2008,
+                   decision 7). The value is negative because V^2 is a tiny number; only the
+                   task - rest difference matters, and it cancels the unit and the personal scale.
     iaf=None uses the fixed bands; the returned 'iaf' is then NaN.
-    faa and fm_theta are added after decisions 15 (reference) and 7 (absolute or relative).
+    faa is added after decision 15 (reference).
     """
     bands = get_bands(iaf)
     psd, freqs = compute_psd(epochs)
@@ -130,6 +134,8 @@ def compute_features(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
 
     all_ch = mean_band_powers(psd, freqs, names, bands)
     eng_ch = mean_band_powers(psd, freqs, names, bands, engagement_channels)
+    fm_ch = mean_band_powers(psd, freqs, names, bands, [FM_THETA_CHANNEL])
     return {"beta_alpha": all_ch["beta"] / all_ch["alpha"],
             "engagement": eng_ch["beta"] / (eng_ch["alpha"] + eng_ch["theta"]),
+            "fm_theta": float(np.log(fm_ch["theta"])),
             "iaf": float("nan") if iaf is None else float(iaf)}
