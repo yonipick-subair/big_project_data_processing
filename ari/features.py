@@ -20,6 +20,9 @@ IAF_RANGE_HZ = (7.0, 13.0)                      # search range for the alpha pea
 IAF_DEFAULT_HZ = 10.0                           # used when there is no clear peak
 WELCH_FMIN_HZ = 1.0                             # same edges as the band-pass of preprocess.py
 WELCH_FMAX_HZ = 40.0
+BETA_MAX_HZ = 30.0                              # top of the beta band, with or without IAF
+FIXED_BANDS_HZ = {"theta": (4.0, 8.0), "alpha": (8.0, 13.0), "beta": (13.0, BETA_MAX_HZ)}
+ENGAGEMENT_CHANNELS = ["Cz", "Pz", "P3", "P4"]  # Pope et al. 1995 (decision 12); None = all channels
 
 
 # ---------------------------------------------------------------------------
@@ -68,3 +71,65 @@ def compute_iaf(epochs_rest):
                     IAF_RANGE_HZ[0], IAF_RANGE_HZ[1], range_freqs[peak], IAF_DEFAULT_HZ)
         return IAF_DEFAULT_HZ
     return float(range_freqs[peak])
+
+
+# ---------------------------------------------------------------------------
+# Bands and band power
+# ---------------------------------------------------------------------------
+def get_bands(iaf=None):
+    """Return {'theta': (lo, hi), 'alpha': (lo, hi), 'beta': (lo, hi)} in Hz.
+
+    iaf given -> bands around the personal alpha peak (Klimesch 1999):
+        theta IAF-6..IAF-4, alpha IAF-4..IAF+2, beta IAF+2..30.
+    iaf=None  -> fixed bands: theta 4-8, alpha 8-13, beta 13-30.
+    """
+    if iaf is None:
+        return dict(FIXED_BANDS_HZ)
+    return {"theta": (iaf - 6.0, iaf - 4.0),
+            "alpha": (iaf - 4.0, iaf + 2.0),
+            "beta": (iaf + 2.0, BETA_MAX_HZ)}
+
+
+def band_power(psd, freqs, band):
+    """Power in one band: sum of the PSD bins in [lo, hi) times the bin width.
+
+    psd has shape (n_epochs, n_channels, n_freqs); returns (n_epochs, n_channels), in V^2.
+    The band is half-open, so a bin on the edge between two bands is counted only once.
+    """
+    lo, hi = band
+    in_band = (freqs >= lo) & (freqs < hi)
+    return psd[..., in_band].sum(axis=-1) * (freqs[1] - freqs[0])
+
+
+def mean_band_powers(psd, freqs, ch_names, bands, channels=None):
+    """Mean power of each band over all epochs and the chosen channels (decision 5).
+
+    Averaging comes BEFORE any ratio: ratio of means, not mean of ratios.
+    channels = list of channel names, or None for all channels.
+    """
+    rows = slice(None) if channels is None else [ch_names.index(ch) for ch in channels]
+    return {name: float(band_power(psd[:, rows, :], freqs, rng).mean())
+            for name, rng in bands.items()}
+
+
+# ---------------------------------------------------------------------------
+# The markers
+# ---------------------------------------------------------------------------
+def compute_features(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
+    """Markers of one recording (one condition of one subject), one number each.
+
+    Returns dict(beta_alpha, engagement, iaf).
+      beta_alpha = beta / alpha, mean power over all epochs and all channels.
+      engagement = beta / (alpha + theta) (Pope et al. 1995), over engagement_channels.
+    iaf=None uses the fixed bands; the returned 'iaf' is then NaN.
+    faa and fm_theta are added after decisions 15 (reference) and 7 (absolute or relative).
+    """
+    bands = get_bands(iaf)
+    psd, freqs = compute_psd(epochs)
+    names = epochs.ch_names
+
+    all_ch = mean_band_powers(psd, freqs, names, bands)
+    eng_ch = mean_band_powers(psd, freqs, names, bands, engagement_channels)
+    return {"beta_alpha": all_ch["beta"] / all_ch["alpha"],
+            "engagement": eng_ch["beta"] / (eng_ch["alpha"] + eng_ch["theta"]),
+            "iaf": float("nan") if iaf is None else float(iaf)}
