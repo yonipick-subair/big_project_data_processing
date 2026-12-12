@@ -7,6 +7,7 @@ data/
 explore_output/
 *.png
 !docs/**/*.png
+!analysis/figures/*.png
 
 # Python
 __pycache__/
