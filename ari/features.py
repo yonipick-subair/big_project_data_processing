@@ -24,6 +24,7 @@ BETA_MAX_HZ = 30.0                              # top of the beta band, with or 
 FIXED_BANDS_HZ = {"theta": (4.0, 8.0), "alpha": (8.0, 13.0), "beta": (13.0, BETA_MAX_HZ)}
 ENGAGEMENT_CHANNELS = ["Cz", "Pz", "P3", "P4"]  # Pope et al. 1995 (decision 12); None = all channels
 FM_THETA_CHANNEL = "Fz"                         # FCz is not in the 19-channel montage
+FAA_LEFT, FAA_RIGHT = "F3", "F4"                # frontal alpha asymmetry: ln(right) - ln(left)
 
 
 # ---------------------------------------------------------------------------
@@ -32,8 +33,8 @@ FM_THETA_CHANNEL = "Fz"                         # FCz is not in the 19-channel m
 def compute_psd(epochs, picks=None):
     """Welch power spectrum of every epoch and channel.
 
-    One Hann window per epoch (window = epoch length = 4 s), so n_fft = n_times and the
-    frequency resolution is 1 / 4 s = 0.25 Hz.
+    One Hamming window per epoch (MNE default; window = epoch length = 4 s), so
+    n_fft = n_times and the frequency resolution is 1 / 4 s = 0.25 Hz.
 
     Returns (psd, freqs): psd has shape (n_epochs, n_channels, n_freqs), in V^2/Hz;
     freqs is in Hz. `picks` is a list of channel names (None = all channels).
@@ -119,14 +120,18 @@ def mean_band_powers(psd, freqs, ch_names, bands, channels=None):
 def compute_features(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
     """Markers of one recording (one condition of one subject), one number each.
 
-    Returns dict(beta_alpha, engagement, fm_theta, iaf).
+    Returns dict(beta_alpha, engagement, faa, fm_theta, iaf).
       beta_alpha = beta / alpha, mean power over all epochs and all channels.
       engagement = beta / (alpha + theta) (Pope et al. 1995), over engagement_channels.
       fm_theta   = ln(mean theta power at Fz, in V^2), absolute power (Doppelmayr et al. 2008,
                    decision 7). The value is negative because V^2 is a tiny number; only the
                    task - rest difference matters, and it cancels the unit and the personal scale.
+      faa        = ln(alpha power at F4) - ln(alpha power at F3) (Coan & Allen 2004). Positive =
+                   more alpha on the right = more activity on the left. It depends on the
+                   reference (decision 15): the main analysis keeps the recorded linked-ears
+                   reference; preprocess(reference="average") gives the sensitivity check.
+                   The reference is set in preprocess, not here.
     iaf=None uses the fixed bands; the returned 'iaf' is then NaN.
-    faa is added after decision 15 (reference).
     """
     bands = get_bands(iaf)
     psd, freqs = compute_psd(epochs)
@@ -135,7 +140,10 @@ def compute_features(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
     all_ch = mean_band_powers(psd, freqs, names, bands)
     eng_ch = mean_band_powers(psd, freqs, names, bands, engagement_channels)
     fm_ch = mean_band_powers(psd, freqs, names, bands, [FM_THETA_CHANNEL])
+    left = mean_band_powers(psd, freqs, names, bands, [FAA_LEFT])
+    right = mean_band_powers(psd, freqs, names, bands, [FAA_RIGHT])
     return {"beta_alpha": all_ch["beta"] / all_ch["alpha"],
             "engagement": eng_ch["beta"] / (eng_ch["alpha"] + eng_ch["theta"]),
+            "faa": float(np.log(right["alpha"]) - np.log(left["alpha"])),
             "fm_theta": float(np.log(fm_ch["theta"])),
             "iaf": float("nan") if iaf is None else float(iaf)}
