@@ -6,7 +6,8 @@ preprocess.py - step 1 of ARI: one EEG file in, clean 4 s epochs out.
 epochs  : mne.Epochs, n_epochs x 19 channels x 2000 samples (4 s x 500 Hz) -> compute_features
 quality : how many epochs were made, kept and dropped (for the report)
 
-Steps: load_raw -> band_pass (1-40 Hz) -> cut_epochs (4 s) -> reject_epochs (150 uV).
+Steps: load_raw -> set_reference (optional) -> band_pass (1-40 Hz) -> cut_epochs (4 s)
+       -> reject_epochs (150 uV).
 
 Why these numbers (evidence: tal_analysis/epoch_check.py):
 - 1-40 Hz: one band for all files; keeps every band the features use (4-30 Hz).
@@ -14,6 +15,8 @@ Why these numbers (evidence: tal_analysis/epoch_check.py):
   real rise of FM theta (1 s: dz = -0.67, 4 s: dz = +0.17).
 - 150 uV: drops 3-4% of epochs. 100 uV drops 25-32%, too many for data already cleaned with ICA.
 - rule="subject" (median + 3 MAD) is a sensitivity check only.
+- Reference: keep the recorded linked-ears reference (main analysis). reference="average"
+  is a sensitivity check for FAA only (see set_reference).
 
 Run on all files:  python -m ari.preprocess [data_dir]   -> analysis/preprocess_quality.csv
 Tests:             python -m unittest tests.test_preprocess -v
@@ -34,6 +37,7 @@ EPOCH_S = 4.0       # epoch length, seconds
 OVERLAP_S = 0.0     # overlap between epochs, seconds (2.0 = 50% overlap, option only)
 REJECT_UV = 150.0   # main rule: largest allowed peak-to-peak amplitude, microvolts
 N_MAD = 3.0         # check rule: threshold = median + N_MAD * MAD
+REFERENCE = None    # None = keep the recorded linked-ears reference; "average" = check only
 
 # 1.4826 * MAD is about 1 SD when the data are normal. With it, "3 MAD" means "about 3 SD",
 # but the median and the MAD are not pulled up by a few very large epochs.
@@ -81,6 +85,40 @@ def load_raw(path):
     # Check: a silent error here (a wrong channel picked) would change every feature later.
     assert len(raw.ch_names) == 19, f"expected 19 EEG channels, got {len(raw.ch_names)}"
     return raw
+
+
+# ---------------------------------------------------------------------------
+# Optional step: change the reference (sensitivity check for FAA)
+# ---------------------------------------------------------------------------
+def set_reference(raw, reference=REFERENCE):
+    """Keep the recorded reference (None) or re-reference to the average of the 19 channels.
+
+    Every EEG channel is a voltage difference: electrode minus a reference point.
+    The files were recorded against the linked ears (A1 + A2), and the authors' ICA cleaning
+    was done on that reference.
+      None      -> keep linked ears (main analysis).
+      "average" -> at every sample, subtract the mean of the 19 channels from each channel.
+
+    Why "average" is an option and not the default:
+    - FAA compares alpha power between two channels (F4 vs F3), so it depends on the reference.
+      Hagemann, Naumann & Thayer (2001, Psychophysiology 38:847-857) re-referenced one
+      32-channel resting EEG to Cz, linked ears, average and CSD: frontal alpha asymmetry
+      agreed poorly between references (posterior asymmetry agreed well).
+    - An average reference is a good estimate of "zero" only with many electrodes that cover
+      the whole head. We have only 19 (10-20 system), and in Validation 4 only 4, where an
+      average of 4 points is not a usable reference.
+    So: the main result uses linked ears, and the FAA result is run again with "average".
+    If both give the same conclusion, the result does not depend on the reference.
+    The ratio features (beta/alpha, engagement, FM theta) are within one channel and change less.
+
+    Changes `raw` in place and also returns it.
+    """
+    if reference is None:
+        return raw
+    if reference == "average":
+        raw.set_eeg_reference("average", projection=False, verbose="ERROR")
+        return raw
+    raise ValueError("reference must be None (linked ears) or 'average'")
 
 
 # ---------------------------------------------------------------------------
@@ -173,13 +211,14 @@ def reject_epochs(epochs, rule="fixed", reject_uv=REJECT_UV, n_mad=N_MAD):
 # All 4 steps together
 # ---------------------------------------------------------------------------
 def preprocess(path, rule="fixed", l_freq=L_FREQ, h_freq=H_FREQ, epoch_s=EPOCH_S,
-               overlap_s=OVERLAP_S, reject_uv=REJECT_UV, n_mad=N_MAD):
-    """Load -> band-pass -> epochs -> reject. Returns (epochs, quality).
+               overlap_s=OVERLAP_S, reject_uv=REJECT_UV, n_mad=N_MAD, reference=REFERENCE):
+    """Load -> (reference) -> band-pass -> epochs -> reject. Returns (epochs, quality).
 
     quality keys: n_epochs_total, n_epochs_kept, pct_rejected, threshold_uv, rule.
     The default values are the fixed numbers at the top of this file.
     """
     raw = load_raw(path)
+    set_reference(raw, reference)
     band_pass(raw, l_freq, h_freq)
     epochs = cut_epochs(raw, epoch_s, overlap_s)
     quality = reject_epochs(epochs, rule, reject_uv, n_mad)

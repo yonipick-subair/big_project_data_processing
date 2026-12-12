@@ -15,7 +15,7 @@ import mne
 import numpy as np
 
 from ari.preprocess import (REPO, band_pass, cut_epochs, find_recordings, peak_to_peak_uv,
-                            preprocess, reject_epochs, reject_threshold_uv)
+                            preprocess, reject_epochs, reject_threshold_uv, set_reference)
 
 SFREQ = 500.0                                   # Hz, same as the dataset
 DATA_DIR = REPO / "data"
@@ -93,6 +93,29 @@ class TestFilterAndEpochs(unittest.TestCase):
         epochs = cut_epochs(self.raw, epoch_s=4.0, overlap_s=0.0)
         self.assertEqual(len(epochs), 2)
         self.assertEqual(epochs.get_data(copy=False).shape, (2, 1, 2000))  # 4 s x 500 Hz
+
+
+class TestReference(unittest.TestCase):
+    def setUp(self):
+        # 3 channels with constant values 1, 2, 6 uV -> their mean is 3 uV
+        info = mne.create_info(["F3", "F4", "Fz"], SFREQ, "eeg")
+        data = np.array([[1.0], [2.0], [6.0]]) * np.ones((3, 100)) * 1e-6
+        self.raw = mne.io.RawArray(data, info, verbose="ERROR")
+
+    def test_none_keeps_data(self):
+        before = self.raw.get_data().copy()
+        set_reference(self.raw, None)
+        self.assertTrue(np.allclose(self.raw.get_data(), before))
+
+    def test_average_by_hand(self):
+        # 1 - 3 = -2, 2 - 3 = -1, 6 - 3 = +3 (uV); the new channels sum to 0
+        set_reference(self.raw, "average")
+        data_uv = self.raw.get_data()[:, 0] * 1e6
+        self.assertTrue(np.allclose(data_uv, [-2.0, -1.0, 3.0]))
+
+    def test_wrong_reference(self):
+        with self.assertRaises(ValueError):
+            set_reference(self.raw, "Cz")
 
 
 class TestFindRecordings(unittest.TestCase):
