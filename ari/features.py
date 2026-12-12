@@ -9,6 +9,7 @@ samples at 500 Hz, resolution 0.25 Hz).
 import logging
 
 import numpy as np
+import pandas as pd
 
 log = logging.getLogger(__name__)
 
@@ -147,3 +148,35 @@ def compute_features(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
             "faa": float(np.log(right["alpha"]) - np.log(left["alpha"])),
             "fm_theta": float(np.log(fm_ch["theta"])),
             "iaf": float("nan") if iaf is None else float(iaf)}
+
+
+def compute_features_per_epoch(epochs, iaf=None, engagement_channels=ENGAGEMENT_CHANNELS):
+    """The same four markers, one row per epoch (decision 6; needed for the z-score of mode A).
+
+    Returns a DataFrame with columns beta_alpha, engagement, faa, fm_theta; the rows are the
+    kept epochs in time order. Inside each epoch the power is averaged over the channels first
+    and the ratio comes after, as in compute_features.
+
+    Use with calibration.zscore_baseline (agreed with Yonatan, issue #2):
+        rest_values = compute_features_per_epoch(rest_epochs, iaf)[metric].values
+        task_value  = compute_features_per_epoch(task_epochs, iaf)[metric].mean()
+    task_value is the mean of the per-epoch task values, NOT the number from compute_features:
+    that one is a ratio of means, a slightly different quantity (higher by about 14% in the
+    median for beta_alpha), and mixing the two would bias z downward.
+    """
+    bands = get_bands(iaf)
+    psd, freqs = compute_psd(epochs)
+    names = epochs.ch_names
+
+    def power(band, channels=None):
+        """Mean power of one band over the chosen channels, one value per epoch."""
+        rows = slice(None) if channels is None else [names.index(ch) for ch in channels]
+        return band_power(psd[:, rows, :], freqs, bands[band]).mean(axis=1)
+
+    return pd.DataFrame({
+        "beta_alpha": power("beta") / power("alpha"),
+        "engagement": (power("beta", engagement_channels)
+                       / (power("alpha", engagement_channels) + power("theta", engagement_channels))),
+        "faa": np.log(power("alpha", [FAA_RIGHT])) - np.log(power("alpha", [FAA_LEFT])),
+        "fm_theta": np.log(power("theta", [FM_THETA_CHANNEL])),
+    })
