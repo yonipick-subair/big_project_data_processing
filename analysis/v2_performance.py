@@ -773,7 +773,7 @@ def main():
     sensitivity_comparison = stats_table.merge(
         sensitivity_stats,
         on="metric",
-        suffixes=("_36", "_34")
+        suffixes=(f"_{len(results)}", f"_{len(sensitivity_results)}")
     )
 
     display(sensitivity_comparison)
@@ -781,7 +781,7 @@ def main():
     sensitivity_task_comparison = task_stats_table.merge(
         sensitivity_task_stats,
         on="metric",
-        suffixes=("_36", "_34")
+        suffixes=(f"_{len(task_only)}", f"_{len(sensitivity_task)}")
     )
 
     display(sensitivity_task_comparison)
