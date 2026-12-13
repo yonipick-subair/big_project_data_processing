@@ -9,21 +9,25 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-ZONE_TEXT = {"below": "Below your zone", "in": "In your optimal zone", "above": "Above your zone"}
+from ari.calibration import MODE_A_LOW, MODE_A_HIGH
+
+# Mode A cannot tell whether a level is optimal (no performance data), so the labels are neutral.
+ZONE_TEXT = {"below": "Low arousal vs. your baseline", "in": "Moderate arousal vs. your baseline",
+             "above": "High arousal vs. your baseline"}
 ZONE_COLOR = {"below": "#3D6FB6", "in": "#1F8F83", "above": "#F26B3A"}
 
 
-def _zone_bar_png(z, low=0.5, high=2.0, z_min=-2.0, z_max=4.0):
+def _zone_bar_png(z, low=MODE_A_LOW, high=MODE_A_HIGH, z_min=-2.0, z_max=4.0):
     """Horizontal bar with the three zones and a marker at the athlete's z. Returns PNG bytes."""
     fig, ax = plt.subplots(figsize=(8, 1.6))
     ax.axvspan(z_min, low, color=ZONE_COLOR["below"], alpha=0.85)
     ax.axvspan(low, high, color=ZONE_COLOR["in"], alpha=0.85)
     ax.axvspan(high, z_max, color=ZONE_COLOR["above"], alpha=0.85)
     zc = max(z_min, min(z_max, z))
-    ax.plot([zc], [0.5], marker="v", markersize=18, color="black", transform=ax.get_xaxis_transform(), clip_on=False)
-    ax.text((z_min + low) / 2, 0.5, "below", ha="center", va="center", color="white", fontsize=11, transform=ax.get_xaxis_transform())
-    ax.text((low + high) / 2, 0.5, "in zone", ha="center", va="center", color="white", fontsize=11, transform=ax.get_xaxis_transform())
-    ax.text((high + z_max) / 2, 0.5, "above", ha="center", va="center", color="black", fontsize=11, transform=ax.get_xaxis_transform())
+    ax.plot([zc], [1.18], marker="v", markersize=16, color="black", transform=ax.get_xaxis_transform(), clip_on=False)
+    ax.text((z_min + low) / 2, 0.5, "low", ha="center", va="center", color="white", fontsize=11, transform=ax.get_xaxis_transform())
+    ax.text((low + high) / 2, 0.5, "moderate", ha="center", va="center", color="white", fontsize=11, transform=ax.get_xaxis_transform())
+    ax.text((high + z_max) / 2, 0.5, "high", ha="center", va="center", color="black", fontsize=11, transform=ax.get_xaxis_transform())
     ax.set_xlim(z_min, z_max)
     ax.set_yticks([])
     ax.set_xlabel("arousal vs. your own baseline (z)")

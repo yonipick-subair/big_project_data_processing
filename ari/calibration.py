@@ -13,8 +13,15 @@ def zscore_baseline(task_value, rest_values):
     return (task_value - rest_values.mean()) / rest_values.std(ddof=1)
 
 
-def zone_from_z(z, low=0.5, high=2.0):
-    """Mode A zones from fixed thresholds (to be tuned). Returns 'below' / 'in' / 'above'."""
+# Mode A thresholds: terciles of the engagement z-scores in the Zyma et al. (2019) data
+# (36 subjects, analysis/mode_a_z.csv). Mode A has no performance data, so these zones say
+# how much arousal rose relative to the athlete's own baseline, not whether it is optimal.
+MODE_A_LOW = 0.50
+MODE_A_HIGH = 1.27
+
+
+def zone_from_z(z, low=MODE_A_LOW, high=MODE_A_HIGH):
+    """Mode A zones: 'below' / 'in' / 'above' = low / moderate / high arousal vs. own baseline."""
     return "below" if z < low else "above" if z > high else "in"
 
 
