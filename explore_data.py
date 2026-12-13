@@ -83,7 +83,7 @@ for cond, label in [("1", "rest"), ("2", "task")]:
     mean_psd = psd.get_data().mean(axis=0)
     ax.semilogy(psd.freqs, mean_psd, label=label)
 
-for edge, name in [(4, "theta"), (8, "alpha"), (13, "beta"), (30, "30 Hz")]:
+for edge, name in [(4, "theta"), (8, "alpha"), (13, "beta"), (30, "beta end 30 Hz"), (45, "low-pass 45 Hz")]:
     ax.axvline(edge, color="grey", ls="--", lw=0.8)
     ax.text(edge, ax.get_ylim()[1], name, rotation=90, va="top", ha="right", fontsize=8)
 ax.set_xlabel("Frequency (Hz)")
@@ -93,4 +93,6 @@ ax.legend()
 fig.tight_layout()
 fig.savefig(OUT_DIR / f"psd_{subject}.png", dpi=150)
 print(f"Saved {OUT_DIR / f'psd_{subject}.png'}")
-print("\nLook at the plot: if power drops sharply after ~30 Hz, the filter is a low-pass at 30 Hz.")
+print("\nLook at the plot: power should drop sharply after ~45 Hz.")
+print("The dataset authors filtered every file at 0.5-45 Hz (Zyma et al., 2019).")
+print("Some file headers store this (highpass=0.5, lowpass=45); others keep the default 0 / 250 Hz.")
