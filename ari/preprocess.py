@@ -9,11 +9,14 @@ quality : how many epochs were made, kept and dropped (for the report)
 Steps: load_raw -> set_reference (optional) -> band_pass (1-40 Hz) -> cut_epochs (4 s)
        -> reject_epochs (150 uV).
 
-Why these numbers (evidence: tal_analysis/epoch_check.py):
+Why these numbers (rejection percentages: tal_analysis/epoch_check.py, not in this repo):
 - 1-40 Hz: one band for all files; keeps every band the features use (4-30 Hz).
-- 4 s: with shorter epochs the alpha drop in the task leaks into theta and hides the
-  real rise of FM theta (1 s: dz = -0.67, 4 s: dz = +0.17).
-- 150 uV: drops 3-4% of epochs. 100 uV drops 25-32%, too many for data already cleaned with ICA.
+- 4 s: the epoch length sets the frequency resolution (1 / 4 s = 0.25 Hz). We need this to find
+  the IAF and to measure the individual theta band, which is only 2 Hz wide (IAF-6 to IAF-4):
+  2 frequency bins with 1 s epochs, 8 with 4 s epochs. The cost is fewer task epochs (about 15).
+- 150 uV: drops 3-4% of epochs. 100 uV drops 25-32%, too many for data that were already cleaned.
+  What the authors did: the paper (Zyma et al. 2019) reports filtering and visual inspection by an
+  expert. Only the dataset README on PhysioNet says that ICA was used.
 - rule="subject" (median + 3 MAD) is a sensitivity check only.
 - Reference: keep the recorded linked-ears reference (main analysis). reference="average"
   is a sensitivity check for FAA only (see set_reference).
@@ -94,8 +97,7 @@ def set_reference(raw, reference=REFERENCE):
     """Keep the recorded reference (None) or re-reference to the average of the 19 channels.
 
     Every EEG channel is a voltage difference: electrode minus a reference point.
-    The files were recorded against the linked ears (A1 + A2), and the authors' ICA cleaning
-    was done on that reference.
+    The files were recorded against the linked ears (A1 + A2).
       None      -> keep linked ears (main analysis).
       "average" -> at every sample, subtract the mean of the 19 channels from each channel.
 
