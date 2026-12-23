@@ -1,7 +1,13 @@
-seed,noise 0.5,noise 1,noise 2,noise 4
-1,5,6,8,16
-2,5,6,8,16
-3,5,6,8,16
-4,5,6,8,16
-5,5,6,9,16
-pooled,5,6,8,16
+scenario,seed,noise 0.5,noise 1,noise 2,noise 4
+centred,1,5,6,8,16
+centred,2,5,6,8,16
+centred,3,5,6,8,16
+centred,4,5,6,8,16
+centred,5,5,6,9,16
+centred,pooled,5,6,8,16
+off-centre,1,9,11,17,> 20
+off-centre,2,10,11,16,> 20
+off-centre,3,9,10,17,> 20
+off-centre,4,9,10,16,> 20
+off-centre,5,9,10,16,> 20
+off-centre,pooled,9,10,16,> 20
